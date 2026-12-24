@@ -1,0 +1,189 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(username) {
+      return username is string && username.size() >= 3 && username.size() <= 30 && username.matches('^[a-z0-9_.]+$');
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidGender(data) {
+      return !('gender' in data) ||
+        (data.gender is string && data.gender in ['prefer_not_to_say', 'female', 'male', 'non_binary', 'other']);
+    }
+
+    function isValidDob(data) {
+      return !('dateOfBirth' in data) ||
+        (data.dateOfBirth is string && (data.dateOfBirth.size() == 0 || data.dateOfBirth.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
+    }
+
+    function isValidUserAccount(data) {
+      return data.userId is string && isValidId(data.userId) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 60 &&
+        data.username is string && isValidUsername(data.username) &&
+        isValidOptionalString(data, 'email', 160) &&
+        isValidOptionalString(data, 'profileImage', 500) &&
+        isValidOptionalString(data, 'bio', 200) &&
+        isValidOptionalString(data, 'website', 200) &&
+        isValidGender(data) &&
+        isValidDob(data) &&
+        data.followersCount is int && data.followersCount >= 0 &&
+        data.followingCount is int && data.followingCount >= 0 &&
+        data.postsCount is int && data.postsCount >= 0 &&
+        data.privateAccount is bool &&
+        data.verified is bool &&
+        data.onboardingDone is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.userId is string && isValidId(data.userId) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 60 &&
+        data.username is string && isValidUsername(data.username) &&
+        isValidOptionalString(data, 'profileImage', 500) &&
+        isValidOptionalString(data, 'bio', 200) &&
+        isValidOptionalString(data, 'website', 200) &&
+        data.followersCount is int && data.followersCount >= 0 &&
+        data.followingCount is int && data.followingCount >= 0 &&
+        data.postsCount is int && data.postsCount >= 0 &&
+        data.privateAccount is bool &&
+        data.verified is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.userId is string && isValidId(data.userId) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // ---- Private owner-only user accounts (contains PII: email, gender, dateOfBirth) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserAccount(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().verified == false &&
+        incoming().followersCount == 0 &&
+        incoming().followingCount == 0 &&
+        incoming().postsCount == 0 &&
+        incoming().keys().hasAll([
+          'userId', 'fullName', 'username', 'followersCount', 'followingCount',
+          'postsCount', 'privateAccount', 'verified', 'onboardingDone', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'fullName', 'username', 'email', 'profileImage', 'bio',
+          'website', 'gender', 'dateOfBirth', 'followersCount', 'followingCount',
+          'postsCount', 'privateAccount', 'verified', 'onboardingDone', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().verified == existing().verified &&
+        incoming().followersCount == existing().followersCount &&
+        incoming().followingCount == existing().followingCount &&
+        incoming().postsCount == existing().postsCount &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'username', 'profileImage', 'bio', 'website',
+          'gender', 'dateOfBirth', 'privateAccount', 'onboardingDone', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ---- Public PII-free profile cards ----
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidPublicProfile(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().verified == false &&
+        incoming().followersCount == 0 &&
+        incoming().followingCount == 0 &&
+        incoming().postsCount == 0 &&
+        incoming().keys().hasAll([
+          'userId', 'fullName', 'username', 'followersCount', 'followingCount',
+          'postsCount', 'privateAccount', 'verified', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'fullName', 'username', 'profileImage', 'bio', 'website',
+          'followersCount', 'followingCount', 'postsCount', 'privateAccount',
+          'verified', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidPublicProfile(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().verified == existing().verified &&
+        incoming().followersCount == existing().followersCount &&
+        incoming().followingCount == existing().followingCount &&
+        incoming().postsCount == existing().postsCount &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'username', 'profileImage', 'bio', 'website', 'privateAccount', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ---- Unique username reservation claims ----
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsername(username);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidUsername(username) &&
+        isValidUsernameClaim(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'createdAt']) &&
+        incoming().keys().hasOnly(['userId', 'createdAt']);
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isValidUsername(username) &&
+        existing().userId == request.auth.uid;
+    }
+  }
+}

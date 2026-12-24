@@ -1,0 +1,6 @@
+{
+  "name": "ZYVORA",
+  "description": "Next generation social media app. Connect. Share. Inspire.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private owner-only user profile containing PII (email, gender, dateOfBirth).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "fullName": { "type": "string", "description": "Display name (2-60 chars)." },
+        "username": { "type": "string", "description": "Unique lowercase handle (3-30 chars)." },
+        "email": { "type": "string", "description": "Private email address from Google Sign-In." },
+        "profileImage": { "type": "string", "description": "HTTPS avatar photo URL." },
+        "bio": { "type": "string", "description": "Profile biography (max 200 chars)." },
+        "website": { "type": "string", "description": "Optional website URL (max 200 chars)." },
+        "gender": {
+          "type": "string",
+          "enum": ["prefer_not_to_say", "female", "male", "non_binary", "other"],
+          "description": "Optional gender selection."
+        },
+        "dateOfBirth": { "type": "string", "description": "Optional ISO date string YYYY-MM-DD." },
+        "followersCount": { "type": "integer", "description": "Follower count (system managed)." },
+        "followingCount": { "type": "integer", "description": "Following count (system managed)." },
+        "postsCount": { "type": "integer", "description": "Post count (system managed)." },
+        "privateAccount": { "type": "boolean", "description": "Whether the account is private." },
+        "verified": { "type": "boolean", "description": "Verification badge (system managed)." },
+        "onboardingDone": { "type": "boolean", "description": "Whether Phase 1 profile onboarding completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "username",
+        "followersCount",
+        "followingCount",
+        "postsCount",
+        "privateAccount",
+        "verified",
+        "onboardingDone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "PII-free public profile card for social discovery.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "fullName": { "type": "string", "description": "Display name (2-60 chars)." },
+        "username": { "type": "string", "description": "Unique lowercase handle (3-30 chars)." },
+        "profileImage": { "type": "string", "description": "HTTPS avatar photo URL." },
+        "bio": { "type": "string", "description": "Profile biography (max 200 chars)." },
+        "website": { "type": "string", "description": "Optional website URL (max 200 chars)." },
+        "followersCount": { "type": "integer", "description": "Follower count (system managed)." },
+        "followingCount": { "type": "integer", "description": "Following count (system managed)." },
+        "postsCount": { "type": "integer", "description": "Post count (system managed)." },
+        "privateAccount": { "type": "boolean", "description": "Whether the account is private." },
+        "verified": { "type": "boolean", "description": "Verification badge (system managed)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "fullName",
+        "username",
+        "followersCount",
+        "followingCount",
+        "postsCount",
+        "privateAccount",
+        "verified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Unique lowercase username reservation mapped to owner UID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID claiming this username." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Private owner-only user profile document containing PII."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public PII-free social profile card."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Global unique username reservation records."
+    }
+  }
+}
